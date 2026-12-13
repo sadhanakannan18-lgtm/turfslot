@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TurfSlot</title>
+<style>
+  :root { --pitch:#14532d; --grass:#d9f99d; --line:#fff; --ink:#132018; --page:#f3f7f4; --grey:#c9d1cc; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--page); color:var(--ink); }
+  header { background:repeating-linear-gradient(90deg,#14532d 0 80px,#17603a 80px 160px); color:var(--line); padding:24px 16px; border-bottom:4px solid var(--line); }
+  header h1, main { max-width:640px; margin:0 auto; }
+  main { padding:16px; }
+  input, select, button { font:inherit; padding:10px; border:1px solid var(--grey); border-radius:6px; box-sizing:border-box; }
+  input, select { width:100%; margin-bottom:8px; background:#fff; }
+  button { background:var(--pitch); color:#fff; cursor:pointer; }
+  button:disabled { background:var(--grey); color:#55605a; cursor:not-allowed; }
+  .slots { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; }
+  .slots button:enabled { background:var(--grass); color:var(--ink); border-color:var(--pitch); }
+  li { margin-bottom:8px; }
+  #msg { min-height:1.5em; font-weight:600; }
+</style>
+</head>
+<body>
+<header><h1>TurfSlot</h1></header>
+<main>
+  <p id="msg" role="status"></p>
+
+  <section id="auth">
+    <h2>Log in or sign up</h2>
+    <input id="name" placeholder="Name (only for sign up)">
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password (8+ characters)">
+    <button id="login">Log in</button>
+    <button id="register">Sign up as player</button>
+  </section>
+
+  <section id="app" hidden>
+    <button id="logout">Log out</button>
+    <h2>Pick a slot</h2>
+    <select id="turf" aria-label="Turf"></select>
+    <input id="date" type="date" aria-label="Date">
+    <div id="slots" class="slots"></div>
+    <h2>My bookings</h2>
+    <ul id="mine"></ul>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let turfs = [];
+const pad = n => String(n).padStart(2, '0');
+const now = new Date();
+$('date').value = $('date').min = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+const token = () => decodeURIComponent((document.cookie.match(/XSRF-TOKEN=([^;]+)/) || [])[1] || '');
+
+async function api(url, method = 'GET', body) {
+  const headers = {};
+  if (method !== 'GET') {
+    await fetch('/api/me');               // refreshes the CSRF cookie
+    headers['X-XSRF-TOKEN'] = token();
+  }
+  if (body && !(body instanceof URLSearchParams)) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(body);
+  }
+  return fetch(url, { method, headers, body });
+}
+
+const say = text => $('msg').textContent = text;
+
+async function start() {
+  const res = await api('/api/turfs');
+  $('auth').hidden = res.ok;
+  $('app').hidden = !res.ok;
+  if (!res.ok) return;
+  turfs = await res.json();
+  $('turf').replaceChildren(...turfs.map(t =>
+    new Option(`${t.name}, ${t.location} (₹${t.pricePerHour}/hour)`, t.id)));
+  await refresh();
+}
+
+async function refresh() {
+  const turf = turfs.find(t => t.id == $('turf').value);
+  const date = $('date').value;
+  $('slots').replaceChildren();
+  if (turf && date) {
+    const booked = await (await api(`/api/turfs/${turf.id}/slots?date=${date}`)).json();
+    for (let h = parseInt(turf.openTime); h + 1 <= parseInt(turf.closeTime); h++) {
+      const time = `${pad(h)}:00`;
+      const b = document.createElement('button');
+      const taken = booked.some(s => s.startsWith(time));
+      const past = new Date(`${date}T${time}`) < new Date();
+      b.textContent = taken ? `${time} booked` : time;
+      b.disabled = taken || past;
+      b.onclick = () => book(turf.id, date, time);
+      $('slots').append(b);
+    }
+  }
+  const mine = await (await api('/api/bookings/mine')).json();
+  $('mine').replaceChildren(...mine.filter(m => !m.cancelled).map(m => {
+    const li = document.createElement('li');
+    const name = turfs.find(t => t.id === m.turfId)?.name ?? 'Turf';
+    li.textContent = `${name}, ${m.bookingDate} at ${m.startTime.slice(0, 5)} `;
+    const c = document.createElement('button');
+    c.textContent = 'Cancel booking';
+    c.onclick = async () => {
+      const res = await api(`/api/bookings/${m.id}`, 'DELETE');
+      say(res.ok ? 'Booking cancelled' : 'Could not cancel. Try again.');
+      refresh();
+    };
+    li.append(c);
+    return li;
+  }));
+}
+
+async function book(turfId, date, startTime) {
+  const res = await api('/api/bookings', 'POST', { turfId, date, startTime });
+  say(res.ok ? 'Slot booked'
+    : res.status === 409 ? 'Someone just booked that slot. Pick another.'
+    : res.status === 403 ? 'Only player accounts can book.'
+    : 'Could not book. Try again.');
+  refresh();
+}
+
+async function login() {
+  const res = await api('/login', 'POST',
+    new URLSearchParams({ username: $('email').value, password: $('password').value }));
+  say(res.ok ? '' : 'Wrong email or password.');
+  if (res.ok) start();
+}
+
+$('login').onclick = login;
+$('register').onclick = async () => {
+  const res = await api('/api/auth/register', 'POST', {
+    name: $('name').value, email: $('email').value, password: $('password').value, role: 'PLAYER' });
+  if (res.ok) return login();
+  say(res.status === 409 ? 'That email is already registered. Log in instead.'
+    : 'Enter a name, a valid email and a password of 8 or more characters.');
+};
+$('logout').onclick = async () => { await api('/logout', 'POST'); say('Logged out'); start(); };
+$('turf').onchange = $('date').onchange = refresh;
+start();
+</script>
+</body>
+</html>
