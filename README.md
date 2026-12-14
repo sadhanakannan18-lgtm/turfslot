@@ -12,9 +12,9 @@ A sports turf booking web app.
 Java, Spring Boot, Spring Security, Spring Data JPA, MySQL, HTML, CSS, JavaScript
 
 ## screenshots
-Login Page
+#Login Page
 ![Login Page](<Screenshot 2026-12-13 152550.png>)
-Booking Page
+#Booking Page
 ![Booking Page](<Screenshot 2026-12-13 151739.png>)
 
 ## Run locally
