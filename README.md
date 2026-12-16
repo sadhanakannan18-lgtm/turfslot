@@ -1,12 +1,12 @@
 # TurfSlot
-A sports turf booking web app.
+A sports turf booking web app where users can book time slots.
 
 ## Features
-- Login and sign up with BCrypt password hashing
-- Player and owner roles
-- Slot calendar with booking and cancellation
-- Double booking blocked by a database unique constraint
-- CSRF protection
+- User registration and login
+- Only owners can add turfs
+- Slot booking with a calendar view
+- Prevents double booking of the same slot
+- Cancel a booking
 
 ## Tech
 Java, Spring Boot, Spring Security, Spring Data JPA, MySQL, HTML, CSS, JavaScript
