@@ -14,7 +14,7 @@ Java, Spring Boot, Spring Security, Spring Data JPA, MySQL, HTML, CSS, JavaScrip
 ## screenshots
 Login Page
 ![Login Page](<Screenshot 2026-12-13 152550.png>)
-Booking Page
+Booking Pages
 ![Booking Page](<Screenshot 2026-12-13 151739.png>)
 
 ## Run locally
