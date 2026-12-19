@@ -3,7 +3,7 @@ A sports turf booking web app where users can book time slots.
 
 ## Features
 - User registration and login
-- Only owners can add turfs
+- Only owners can add turf
 - Slot booking with a calendar view
 - Prevents double booking of the same slot
 - Cancel a booking
